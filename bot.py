@@ -2,6 +2,7 @@
 """
 🌿 Telegram Bot: Персональна діагностика стану
 """
+import html
 import logging
 import os
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
@@ -12,13 +13,13 @@ from telegram.ext import (
 )
 
 # ═══════════════════════════════════════════════════════════
-#  НАЛАШТУВАННЯ -- замінити на свої значення
+#  НАЛАШТУВАННЯ — замінити на свої значення
 # ═══════════════════════════════════════════════════════════
 BOT_TOKEN     = os.getenv("BOT_TOKEN", "ВАШ_ТОКЕН_ТУТ")
 ADMIN_CHAT_ID = os.getenv("ADMIN_CHAT_ID", "ВАШ_CHAT_ID_ТУТ")
 PDF_PATH      = os.getenv("PDF_PATH", "gift.pdf")   # файл PDF у тій же папці
 
-# ── File ID відеокружечків (як отримати -- читай README) ──
+# ── File ID відеокружечків (як отримати — читай README) ──
 VIDEO_NOTE_1 = os.getenv("VIDEO_NOTE_1", "")   # екран привітання
 VIDEO_NOTE_2 = os.getenv("VIDEO_NOTE_2", "")   # екран завершення
 
@@ -103,7 +104,7 @@ def single_kb(options, prefix) -> InlineKeyboardMarkup:
 
 
 def fmt(lst) -> str:
-    return "\n".join(f"  • {x}" for x in lst) if lst else "  --"
+    return "\n".join(f"  • {x}" for x in lst) if lst else "  —"
 
 
 async def send_video_note(bot, chat_id: int, file_id: str, fallback_text: str):
@@ -122,36 +123,54 @@ async def send_voice(bot, chat_id: int, file_id: str, fallback_text: str):
         await bot.send_message(chat_id, f"🎤 _{fallback_text}_", parse_mode="Markdown")
 
 
+def _esc(x) -> str:
+    """Екранує спецсимволи HTML, щоб довільний текст користувача не ламав parse_mode."""
+    if x is None or x == "":
+        return "—"
+    return html.escape(str(x))
+
+
 async def notify_admin(bot, data: dict):
     """Надсилає анкету адміну."""
     a = data
     u = a.get("tg_user", {})
+
+    name    = _esc(a.get('name'))
+    username = _esc(u.get('username'))
+    uid     = _esc(u.get('id'))
+    q1x     = html.escape(str(a['q1x'])) if a.get('q1x') else ""
+    q2      = _esc(a.get('q2'))
+    q4      = _esc(a.get('q4'))
+    q5      = _esc(a.get('q5'))
+    q6      = _esc(a.get('q6'))
+    q7x     = html.escape(str(a['q7x'])) if a.get('q7x') else ""
+
     text = (
-        f"📋 *НОВА АНКЕТА*\n\n"
-        f"👤 *Ім'я / вік:* {a.get('name', '--')}\n"
-        f"📲 *Telegram:* @{u.get('username','--')} | ID: `{u.get('id','--')}`\n\n"
-        f"❓ *Що турбує:*\n{fmt(a.get('q1', []))}\n"
-        + (f"  📝 Уточнення: {a['q1x']}\n" if a.get('q1x') else "") +
-        f"\n⏱ *Тривалість симптомів:* {a.get('q2','--')}\n\n"
-        f"🗓 *Ритм життя:*\n{fmt(a.get('q3', []))}\n\n"
-        f"🏃 *Активність:* {a.get('q4','--')}\n\n"
-        f"📝 *Додатково:* {a.get('q5','--')}\n\n"
-        f"🎯 *Бажаний результат:* {a.get('q6','--')}\n\n"
-        f"🏥 *Стани / захворювання:*\n{fmt(a.get('q7', []))}\n"
-        + (f"  📝 Уточнення: {a['q7x']}" if a.get('q7x') else "")
+        f"📋 <b>НОВА АНКЕТА</b>\n\n"
+        f"👤 <b>Ім'я / вік:</b> {name}\n"
+        f"📲 <b>Telegram:</b> @{username} | ID: <code>{uid}</code>\n\n"
+        f"❓ <b>Що турбує:</b>\n{fmt(a.get('q1', []))}\n"
+        + (f"  📝 Уточнення: {q1x}\n" if q1x else "") +
+        f"\n⏱ <b>Тривалість симптомів:</b> {q2}\n\n"
+        f"🗓 <b>Ритм життя:</b>\n{fmt(a.get('q3', []))}\n\n"
+        f"🏃 <b>Активність:</b> {q4}\n\n"
+        f"📝 <b>Додатково:</b> {q5}\n\n"
+        f"🎯 <b>Бажаний результат:</b> {q6}\n\n"
+        f"🏥 <b>Стани / захворювання:</b>\n{fmt(a.get('q7', []))}\n"
+        + (f"  📝 Уточнення: {q7x}" if q7x else "")
     )
     try:
-        await bot.send_message(ADMIN_CHAT_ID, text, parse_mode="Markdown")
+        await bot.send_message(ADMIN_CHAT_ID, text, parse_mode="HTML")
     except Exception as e:
         log.error("Помилка надсилання адміну: %s", e)
 
 
 # ═══════════════════════════════════════════════════════════
-#  ХЕНДЛЕРИ -- ЕКРАНИ ТА ПИТАННЯ
+#  ХЕНДЛЕРИ — ЕКРАНИ ТА ПИТАННЯ
 # ═══════════════════════════════════════════════════════════
 
 async def cmd_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
-    """Екран 1 -- привітання."""
+    """Екран 1 — привітання."""
     ctx.user_data.clear()
     ctx.user_data['a'] = {
         'tg_user': {
@@ -168,7 +187,7 @@ async def cmd_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
     await update.message.reply_text(
         "Перед тим як рекомендувати будь-яку програму відновлення, "
         "мені важливо трохи зрозуміти твій стан.\n\n"
-        "Я підготувала коротку діагностику -- вона займе *~3 хвилини*.\n\n"
+        "Я підготувала коротку діагностику — вона займе *~3 хвилини*.\n\n"
         "Після цього я особисто перегляну твої відповіді та підберу рішення саме для тебе.",
         parse_mode="Markdown",
         reply_markup=InlineKeyboardMarkup([[
@@ -426,7 +445,7 @@ async def _finish(q, ctx):
     await notify_admin(ctx.bot, ctx.user_data['a'])
     await q.message.reply_text(
         "🎁 *Подарунок для тебе!*\n\n"
-        "Поки я переглядаю твої відповіді -- ось невеликий матеріал, "
+        "Поки я переглядаю твої відповіді — ось невеликий матеріал, "
         "який допоможе полегшити твій ранок простими та зрозумілими діями.",
         parse_mode="Markdown",
         reply_markup=InlineKeyboardMarkup([[
@@ -447,7 +466,7 @@ async def _finish_msg(msg, ctx):
     await notify_admin(ctx.bot, ctx.user_data['a'])
     await msg.reply_text(
         "🎁 *Подарунок для тебе!*\n\n"
-        "Поки я переглядаю твої відповіді -- ось невеликий матеріал, "
+        "Поки я переглядаю твої відповіді — ось невеликий матеріал, "
         "який допоможе полегшити твій ранок простими та зрозумілими діями.",
         parse_mode="Markdown",
         reply_markup=InlineKeyboardMarkup([[
@@ -470,7 +489,7 @@ async def gift_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
             )
     except FileNotFoundError:
         await q.message.reply_text(
-            "🌿 Подарунок готується -- надішлю його особисто разом з рекомендаціями ❤️"
+            "🌿 Подарунок готується — надішлю його особисто разом з рекомендаціями ❤️"
         )
     await q.message.reply_text(
         "❤️ Дякую за довіру.\n"
@@ -495,7 +514,7 @@ async def cmd_getid(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await msg.reply_text(f"🎤 VOICE file_id:\n`{msg.voice.file_id}`",
                              parse_mode="Markdown")
     else:
-        await msg.reply_text("Надішли відеокружечок або голосове -- отримаєш file_id.")
+        await msg.reply_text("Надішли відеокружечок або голосове — отримаєш file_id.")
 
 
 async def cmd_cancel(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
