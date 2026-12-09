@@ -330,6 +330,7 @@ async def close_question(ctx, key: str, answer: Any):
             ]]),
         )
         state['upload_prompt_id'] = upload_msg.message_id
+        state['upload_button_ids'] = {upload_msg.message_id}
         return
     if key == 'q10' and answer == 'Так, хочу прикріпити результати':
         state['phase'] = 'upload10'
@@ -342,6 +343,7 @@ async def close_question(ctx, key: str, answer: Any):
             ]]),
         )
         state['upload_prompt_id'] = upload_msg.message_id
+        state['upload_button_ids'] = {upload_msg.message_id}
         return
     await maybe_advance(ctx, key)
 
@@ -496,6 +498,7 @@ async def prompt_upload_after_edit(ctx, n: str):
         ]]),
     )
     state['upload_prompt_id'] = upload_msg.message_id
+    state['upload_button_ids'] = {upload_msg.message_id}
 
 
 async def reconcile_skin(ctx):
@@ -677,7 +680,7 @@ async def callbacks(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if data.startswith('uploads:done:'):
         n = data.rsplit(':', 1)[1]
         if (state.get('phase') == 'upload' + n
-                and q.message and q.message.message_id == state.get('upload_prompt_id')):
+                and q.message and q.message.message_id in state.get('upload_button_ids', set())):
             await maybe_advance(ctx, 'q' + n)
         return
     if (data == 'submit' and state.get('phase') == 'review'
@@ -816,7 +819,13 @@ async def incoming(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         else:
             await msg.reply_text('Надішли фото або PDF чи натисни «Далі».')
             return
-        await msg.reply_text('✅ Додано. Можеш надіслати ще або натиснути «Далі».')
+        notice = await msg.reply_text(
+            '✅ Додано. Можеш надіслати ще або натиснути «Далі».',
+            reply_markup=InlineKeyboardMarkup([[
+                InlineKeyboardButton('✅ Далі', callback_data=f'uploads:done:{n}')
+            ]]),
+        )
+        state.setdefault('upload_button_ids', set()).add(notice.message_id)
         return
 
 
